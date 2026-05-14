@@ -59,13 +59,14 @@ int do_tx(UART* up) { // TX interrupt handler
   printf("TX interrupt\n");
   if (up->outdata <= 0) {       // if outbuf[ ] is empty
     *(up->base + IMSC) = 0x10;  // disable TX interrupt
-    up->txon = 0;               // turn of txon flag
+    up->txon = 0;               // turn off txon flag
     return -1;
   }
 
   c = up->outbuf[up->outtail++];
   up->outtail %= SBUFSIZE;
   *(up->base + UDR) = (int)c;  // write c to DR
+  up->txon = 1;
   up->outdata--;
   up->outroom++;
   return 0;
@@ -134,35 +135,40 @@ int uprintx(UART* up, uint32_t val) {
 }
 
 int uprintf(UART* up, const char* fmt, ...) {
+  va_list args;  // ip points to first item in stack
+  va_start(args, fmt);
+  vuprintf(up, fmt, args);
+  va_end(args);
+}
+
+int vuprintf(UART* up, const char* fmt, va_list args) { 
   const char* cp = fmt;            // cp points to the fmt string
-  int* ip = (int*)&fmt + 1;  // ip points to first item in stack
   while (*cp) {              // scan the format string
     if (*cp != '%') {        // spit out ordinary chars
       uputc(up, *cp);
-      if (*cp == '\n')    // for each ‘\n’
-        uputc(up, '\r');  // print a ‘\r’
+      if (*cp == '\n')    // for each '\n'
+        uputc(up, '\r');  // print a '\r'
       cp++;
       continue;
     }
     cp++;           // cp points at a conversion symbol
     switch (*cp) {  // print item by %FORMAT symbol
       case 'c':
-        uputc(up, (char)*ip);
+        uputc(up, va_arg(args, int));
         break;
       case 's':
-        uprints(up, (char*)*ip);
+        uprints(up, va_arg(args, char *));
         break;
       case 'u':
-        uprintu(up, (uint32_t)*ip);
+        uprintu(up, va_arg(args, int));
         break;
       case 'd':
-        uprintd(up, (int)*ip);
+        uprintd(up, va_arg(args, int));
         break;
       case 'x':
-        uprintx(up, (uint32_t)*ip);
+        uprintx(up, va_arg(args, int));
         break;
     }
     cp++;
-    ip++;  // advance pointers
   }
 }
